@@ -12,3 +12,6 @@ Try on the Mac: `python3 -m http.server 8000 --bind 127.0.0.1 -d app`, then open
 
 Updates: the phone opens its saved copy, downloads changes behind the scenes, and shows them the next time it opens.
 If you add a file to `app/`, list it in `sw.js` and raise the number in `CACHE`.
+
+Live at https://jake3950614.github.io/gym-goals/ (GitHub Pages, `gh-pages` branch).
+Publish: commit on `main`, `git push`, then `git subtree push --prefix app origin gh-pages`.
