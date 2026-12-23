@@ -40,7 +40,7 @@ export function bodyMap(lit, done, label) {
   return `<svg class="map" viewBox="-84 -4 336 392" role="img" aria-label="${label}"><g>${half(BASE_FRONT, FRONT)}</g><g transform="translate(168 0)">${half(BASE_BACK, BACK)}</g></svg>`;
 }
 
-// ---------- heat orb: plasma on the graphics chip. Cold is slow and blue, hot is fast and bright ----------
+// ---------- heat orb: plasma on the graphics chip. Cold is slow emerald, hot is fast molten gold ----------
 const FRAG = `precision mediump float; uniform vec2 res; uniform float t, heat;
 float h(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
@@ -51,8 +51,8 @@ void main(){
   float lick=(b-.45)*(.25+.45*heat), R=.70+.10*heat;
   float body=1.-smoothstep(R-.22,R+.04,r-lick), rim=exp(-pow((r-lick*.8-R+.07)*7.,2.));
   float v=body*(.22+.75*b*b*2.)+rim*(.35+.4*heat); v+=exp(-r*r*3.)*.25*heat;
-  vec3 cold=mix(vec3(.01,.04,.12),vec3(.20,.62,1.),clamp(v,0.,1.));
-  vec3 hot=mix(vec3(.30,.02,.0),vec3(1.,.32,.04),smoothstep(0.,.6,v)); hot=mix(hot,vec3(1.,.83,.45),smoothstep(.6,1.25,v));
+  vec3 cold=mix(vec3(.0,.06,.04),vec3(.16,.72,.50),clamp(v,0.,1.));
+  vec3 hot=mix(vec3(.20,.07,.01),vec3(.80,.50,.14),smoothstep(0.,.6,v)); hot=mix(hot,vec3(1.,.92,.70),smoothstep(.6,1.25,v));
   vec3 c=mix(cold,hot,smoothstep(.04,.32,heat));
   float al=clamp(v*(.75+.45*heat),0.,1.)+exp(-max(r-R,0.)*5.)*.16*(1.-body); al*=1.-smoothstep(.86,1.12,r);
   gl_FragColor=vec4(c*al,al); }`;
@@ -100,9 +100,22 @@ export function crystal(n, taken, best) {
     <ellipse class="aura" cx="150" cy="130" rx="150" ry="115" fill="url(#ic)"/>${out}<ellipse cx="150" cy="208" rx="${40 + shown * 1.6}" ry="7" fill="#0d3347"/></svg>`;
 }
 
+// ---------- weight dial: a watch face that fills from the starting weight to the goal ----------
+let dialAt = 0; // the hand sweeps on from where it last stood
+export function dial({ pct, now, unit, start, goal, note }) {
+  const A = p => -135 + 270 * p, p = pct ?? 0, last = Math.round(p * 60), from = A(dialAt); dialAt = p;
+  const tick = Array.from({ length: 61 }, (_, i) => `<line class="tk${i % 15 ? '' : ' q'}${pct != null && p > 0 && i <= last ? ' lit' : ''}" style="--n:${i}" y1="${i % 15 ? -136 : -140}" y2="-122" transform="rotate(${A(i / 60)})"/>`).join('');
+  return `<svg class="dial" viewBox="-160 -150 320 286" role="img" aria-label="${pct == null ? `${now} ${unit}` : `${now} ${unit}, ${Math.floor(p * 100)} percent of the way from ${start} to ${goal}`}">
+  <defs><radialGradient id="face"><stop offset="0" stop-color="#1c4434"/><stop offset=".75" stop-color="#0f261d"/><stop offset="1" stop-color="#0b1a14"/></radialGradient></defs>
+  <circle r="112" fill="url(#face)" stroke="#8a7140" stroke-width="1.5"/>${tick}
+  ${pct == null ? '' : `<g class="hand" style="--from:${from}deg;--to:${A(p)}deg"><path d="M0,-118 L7,-104 L0,-90 L-7,-104Z" fill="var(--champagne)"/></g>`}
+  <text class="now" y="20">${now}</text><text y="42">${unit}</text><text class="pct" y="72">${note}</text>
+  ${pct == null ? '' : `<text x="-94" y="118">Start</text><text class="end" x="-94" y="134">${start}</text><text x="94" y="118">Goal</text><text class="end" x="94" y="134">${goal}</text>`}</svg>`;
+}
+
 // ---------- sparks ----------
 let fx, parts = [], rings = [], live = false, before = 0;
-const COLORS = { fire: ['#fff1cf', '#ffc163', '#ff7a2e', '#e8431a'], ice: ['#ffffff', '#c9f1ff', '#6fd3ff', '#2f9fd6'] };
+const COLORS = { fire: ['#fffaf0', '#f3dfae', '#d6ae62', '#9c7a35'], ice: ['#ffffff', '#c9f1ff', '#6fd3ff', '#2f9fd6'] };
 export function burst(el, big = false, tone = 'fire') {
   if (calm.matches || !el) return;
   const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;

@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { bodyMap, startOrb, crystal, burst } from './visuals.js';
+import { bodyMap, startOrb, crystal, dial, burst } from './visuals.js';
 const KEY = 'gym-goals';
 const $ = (q, el = document) => el.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -105,15 +105,19 @@ function weight() {
   const all = L.weights(S), last = all.at(-1), due = L.weighInDue(S, now());
   const pts = all.filter(p => ui.range === 'all' || p.date >= L.addDays(now(), -ui.range)), ch = pts.length > 1 ? pts.at(-1).v - pts[0].v : null;
   plot = pts.length ? pts : null;
+  const g = L.goalProgress(S), n = v => L.num(L.fromStore(v, S.units)), change = last ? last.v - (g?.from ?? all[0].v) : 0;
+  const dir = Math.abs(L.fromStore(change, S.units)) < 0.05 ? 'Changed' : change > 0 ? 'Gained' : 'Lost';
   const move = ch == null ? '' : `${Math.abs(L.fromStore(ch, S.units)) < 0.05 ? 'No change' : `${ch > 0 ? 'Up' : 'Down'} ${w8(Math.abs(ch))}`} since ${nice(pts[0].date)}`;
   return `<div class="head"><h1>Weight</h1>${gear}</div>
-  ${last ? `<div class="big"><b>${L.num(L.fromStore(last.v, S.units))}</b><span>${L.unit(S.units)}</span></div><p class="sub">${[move, S.target ? `${w8(Math.abs(last.v - S.target))} from your goal` : ''].filter(Boolean).join(' · ') || `Logged ${nice(last.date).toLowerCase()}`}</p>
+  ${last ? `${dial({ pct: g?.pct, now: n(last.v), unit: L.unit(S.units), start: g && n(g.from), goal: g && n(S.target), note: g ? (g.pct === 1 ? 'Goal reached' : `${Math.floor(g.pct * 100)}% there`) : nice(last.date) })}
+  ${g ? `<div class="facts"><div><b>${w8(Math.abs(change))}</b><span class="sub">${dir}</span></div><div><b>${w8(g.left)}</b><span class="sub">To go</span></div><div><b>${all.length}</b><span class="sub">${all.length === 1 ? 'Weigh-in' : 'Weigh-ins'}</span></div></div>` : '<p class="sub" style="text-align:center;margin-bottom:12px">Set a goal and the dial fills with gold as you get closer.</p><button class="btn main wide" data-act="target">Set a goal weight</button>'}
+  <h2>Trend</h2><p class="sub">${move || 'One more weigh-in draws your trend line'}</p>
   <div class="chart" id="chart" tabindex="0" aria-label="Body weight chart. Use the arrow keys to read values.">${pts.length ? '' : '<p class="sub">Nothing in this range</p>'}</div>
   <div class="seg">${Object.entries({ 30: '30 days', 90: '90 days', 365: '1 year', all: 'All' }).map(([k, v]) => `<button data-act="range" data-v="${k}" aria-pressed="${k === ui.range}">${v}</button>`).join('')}</div>` : ''}
   <form class="card${due ? ' hot' : ''}" data-form="weight"><h3>${due ? (last ? 'Time for your weekly weigh-in' : 'Log your first weigh-in') : 'Log a weigh-in'}</h3>
   <div class="pair"><label>Weight (${L.unit(S.units)})<input name="v" inputmode="decimal" placeholder="${last ? L.num(L.fromStore(last.v, S.units)) : ''}" autocomplete="off"></label><label>Date<input name="date" type="date" value="${now()}" max="${now()}" required></label></div><button class="btn main wide">Save weigh-in</button><p class="err"></p></form>
   ${last ? `<div class="card list">${[...all].reverse().slice(0, 30).map(p => `<button class="item" data-act="weighed" data-id="${esc(p.id)}"><span>${nice(p.date)}</span><b>${w8(p.v)}</b></button>`).join('')}</div>` : ''}
-  <button class="link" data-act="target">${S.target ? `Goal weight: ${w8(S.target)}` : 'Set a goal weight'}</button>
+  ${S.target ? `<button class="link" data-act="target">Change goal weight (${w8(S.target)})</button>` : ''}
   ${reminder('weigh-in', 'Weekly weigh-in reminder', 'Every Sunday at 10 AM.')}`;
 }
 function wireChart() {
@@ -122,11 +126,11 @@ function wireChart() {
   const tk = L.ticks(Math.min(...all), Math.max(...all)), lo = tk[0], hi = tk.at(-1), t0 = L.toDate(pts[0].date), span = L.toDate(pts.at(-1).date) - t0;
   const x = p => span ? Lf + (L.toDate(p.date) - t0) / span * (W - Lf - R) : (Lf + W - R) / 2, y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const xy = pts.map((p, i) => [x(p), y(vals[i])]), [ex, ey] = xy.at(-1), line = `M${xy.map(p => p.join()).join('L')}`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart of body weight"><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--fire)" stop-opacity=".28"/><stop offset="1" stop-color="var(--fire)" stop-opacity="0"/></linearGradient></defs>
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart of body weight"><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gold)" stop-opacity=".28"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
   ${tk.map(v => `<line x1="${Lf}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${Lf - 8}" y="${y(v) + 4}" text-anchor="end">${L.num(v)}</text>`).join('')}
   ${tv == null ? '' : `<line x1="${Lf}" x2="${W - R}" y1="${y(tv)}" y2="${y(tv)}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${Lf + 4}" y="${y(tv) + (y(tv) < T + 12 ? 14 : -6)}">Goal ${w8(S.target)}</text>`}
-  ${xy.length > 1 ? `<path d="${line}L${ex},${H - B}L${xy[0][0]},${H - B}Z" fill="url(#fill)"/><path d="${line}" pathLength="1" class="draw" fill="none" stroke="var(--fire)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-  <line id="cross" y1="${T}" y2="${H - B}" stroke="var(--ink2)" visibility="hidden"/><circle id="mark" cx="${ex}" cy="${ey}" r="6" fill="var(--fire)" stroke="var(--bg)" stroke-width="2"/>
+  ${xy.length > 1 ? `<path d="${line}L${ex},${H - B}L${xy[0][0]},${H - B}Z" fill="url(#fill)"/><path d="${line}" pathLength="1" class="draw" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+  <line id="cross" y1="${T}" y2="${H - B}" stroke="var(--ink2)" visibility="hidden"/><circle id="mark" cx="${ex}" cy="${ey}" r="6" fill="var(--gold)" stroke="var(--bg)" stroke-width="2"/>
   <text x="${span ? Lf : (Lf + W - R) / 2}" y="${H - 6}" text-anchor="${span ? 'start' : 'middle'}">${nice(pts[0].date)}</text>${span ? `<text x="${W - R}" y="${H - 6}" text-anchor="end">${nice(pts.at(-1).date)}</text>` : ''}</svg><div class="tip" hidden></div>`;
   const tip = $('.tip', el), cross = $('#cross', el), mark = $('#mark', el); let at = pts.length - 1;
   const at_ = i => { const [px, py] = xy[i]; cross.setAttribute('x1', px); cross.setAttribute('x2', px); mark.setAttribute('cx', px); mark.setAttribute('cy', py); return [px, py]; };
@@ -222,10 +226,13 @@ const F = {
     const v = L.parseNum(fd.get('v')), date = fd.get('date');
     if (!v) return err('Enter your weight as a number.');
     if (!date || date > now()) return err('Pick a date that is today or earlier.');
+    const quarter = () => Math.floor((L.goalProgress(S)?.pct ?? 0) * 4), was = quarter();
     S.body = S.body.filter(b => !(b.metric === 'weight' && b.date === date)); S.body.push({ id: uid(), date, metric: 'weight', value: L.toStore(v, S.units) });
-    if (save()) { document.activeElement?.blur(); render(); scrollTo(0, 0); burst($('.big')); toast('Weigh-in saved'); }
+    if (save()) { document.activeElement?.blur(); render(); scrollTo(0, 0); const up = quarter() > was; burst($('.dial'), up); toast(up ? (quarter() === 4 ? 'Goal weight reached' : `${quarter() * 25}% of the way there`) : 'Weigh-in saved'); }
   },
-  target: (fd, err) => { const t = fd.get('v').trim(), v = L.parseNum(t); if (t && !v) return err('Enter the goal as a number.'); S.target = t ? L.toStore(v, S.units) : null; save(); sheet.close(); render(); },
+  target: (fd, err) => { const t = fd.get('v').trim(), v = L.parseNum(t); if (t && !v) return err('Enter the goal as a number.'); const goal = t ? L.toStore(v, S.units) : null;
+    if (goal == null || S.target == null || Math.abs(goal - S.target) > 0.01) { S.target = goal; S.targetFrom = goal == null ? null : L.weights(S).at(-1)?.v ?? null; } // a new goal starts from today's weight
+    save(); sheet.close(); render(); },
 };
 document.addEventListener('click', e => { if (e.target === sheet) return sheet.close(); const b = e.target.closest('[data-act]'); if (b) A[b.dataset.act](b); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; F[f.dataset.form](new FormData(f), t => { $('.err', f).textContent = t; }); });

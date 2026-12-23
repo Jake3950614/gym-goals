@@ -13,7 +13,7 @@ export const DAYS = [
   { name: 'Rest / Cardio', kind: 'rest', exs: [ex('Easy cardio', 1, 20)] }, // reps are minutes here
 ];
 export const newRoutine = () => DAYS.map((d, i) => d.exs.map((e, j) => ({ id: `d${i}e${j}`, ...e })));
-export const emptyState = () => ({ v: 1, units: 'us', goals: [], workouts: [], cardio: [], body: [], routine: newRoutine(), active: null, creatine: [], target: null });
+export const emptyState = () => ({ v: 1, units: 'us', goals: [], workouts: [], cardio: [], body: [], routine: newRoutine(), active: null, creatine: [], target: null, targetFrom: null });
 
 // Brings data from the first version of the app forward. Old entries are kept, never dropped.
 export function upgrade(old) {
@@ -123,6 +123,14 @@ export function weights(s) {
   for (const b of s.body) if (b.metric === 'weight') day.set(b.date, { id: b.id, date: b.date, v: b.value }); // latest entry of a day wins
   return [...day.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
+// How far from the starting weight to the goal, whether that is up or down.
+export function goalProgress(s) {
+  const all = weights(s), cur = all.at(-1)?.v;
+  if (!s.target || cur == null) return null;
+  const from = s.targetFrom ?? all[0].v, span = s.target - from;
+  const pct = Math.abs(span) < 0.05 ? (Math.abs(cur - s.target) < 0.5 ? 1 : 0) : Math.max(0, Math.min(1, (cur - from) / span));
+  return { pct: pct > 1 - EPS ? 1 : pct, from, left: pct > 1 - EPS ? 0 : Math.abs(s.target - cur) };
+}
 export function weighInDue(s, date) { const last = weights(s).at(-1); return !last || daysBetween(last.date, date) >= 7; }
 
 export function ticks(lo, hi, n = 4) {
@@ -142,7 +150,7 @@ export function readBackup(text) {
     d.workouts.every(w => isDate(w.date) && (w.day === undefined || DAYS[w.day]) && ['ms', 'share'].every(k => w[k] === undefined || n(w[k])) &&
       Array.isArray(w.exs) && w.exs.every(e => typeof e.name === 'string' && Array.isArray(e.sets) && e.sets.every(x => n(x.r)))) &&
     d.body.every(b => isDate(b.date) && typeof b.metric === 'string' && n(b.value)) &&
-    (d.creatine === undefined || Array.isArray(d.creatine) && d.creatine.every(isDate)) && (d.target == null || n(d.target)) &&
+    (d.creatine === undefined || Array.isArray(d.creatine) && d.creatine.every(isDate)) && ['target', 'targetFrom'].every(k => d[k] == null || n(d[k])) &&
     (d.routine === undefined || Array.isArray(d.routine) && d.routine.length === 7 && d.routine.every(l => Array.isArray(l) && l.every(e => typeof e.id === 'string' && typeof e.name === 'string' && count(e.sets) && count(e.reps))));
   if (!ok) throw new Error('not a backup');
   const { draft: _, active: __, ...rest } = d;
