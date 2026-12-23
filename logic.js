@@ -1,160 +1,134 @@
-// All the maths, with no screen code. Weights are stored in kg, distances in km,
-// lengths in cm, so switching units never changes the saved data.
-export const LB = 0.45359237, MI = 1.609344, IN = 2.54;
+// All the rules, with no screen code. Weights are stored in kg.
+export const LB = 0.45359237;
 const EPS = 1e-6;
 
-export const BODY = {
-  weight: { name: 'Body weight', kind: 'mass' },
-  fat: { name: 'Body fat', kind: 'pct' },
-  waist: { name: 'Waist', kind: 'len' },
-  chest: { name: 'Chest', kind: 'len' },
-  arms: { name: 'Arms', kind: 'len' },
-  thighs: { name: 'Thighs', kind: 'len' },
-  hips: { name: 'Hips', kind: 'len' },
-};
-export const CARDIO = ['Run', 'Walk', 'Bike', 'Row', 'Swim', 'Elliptical', 'Stairs'];
-export const TYPES = { strength: 'Strength', consistency: 'Consistency', body: 'Body', cardio: 'Cardio' };
+const ex = (name, sets, reps) => ({ name, sets, reps });
+export const DAYS = [
+  { name: 'Push 1', kind: 'push', exs: [ex('Bench press', 4, 8), ex('Incline dumbbell press', 3, 10), ex('Overhead press', 3, 8), ex('Lateral raise', 3, 15), ex('Triceps pushdown', 3, 12)] },
+  { name: 'Pull 1', kind: 'pull', exs: [ex('Pull-up', 4, 8), ex('Barbell row', 4, 8), ex('Lat pulldown', 3, 10), ex('Face pull', 3, 15), ex('Biceps curl', 3, 12)] },
+  { name: 'Legs 1', kind: 'legs', exs: [ex('Squat', 4, 8), ex('Romanian deadlift', 3, 10), ex('Leg press', 3, 12), ex('Leg curl', 3, 12), ex('Calf raise', 4, 15)] },
+  { name: 'Push 2', kind: 'push', exs: [ex('Incline bench press', 4, 8), ex('Dumbbell shoulder press', 3, 10), ex('Cable fly', 3, 12), ex('Lateral raise', 3, 15), ex('Overhead triceps extension', 3, 12)] },
+  { name: 'Pull 2', kind: 'pull', exs: [ex('Deadlift', 3, 5), ex('Seated cable row', 4, 10), ex('Chin-up', 3, 8), ex('Rear delt fly', 3, 15), ex('Hammer curl', 3, 12)] },
+  { name: 'Legs 2', kind: 'legs', exs: [ex('Front squat', 4, 8), ex('Hip thrust', 3, 10), ex('Walking lunge', 3, 12), ex('Leg extension', 3, 15), ex('Calf raise', 4, 15)] },
+  { name: 'Rest / Cardio', kind: 'rest', exs: [ex('Easy cardio', 1, 20)] }, // reps are minutes here
+];
+export const newRoutine = () => DAYS.map((d, i) => d.exs.map((e, j) => ({ id: `d${i}e${j}`, ...e })));
+export const emptyState = () => ({ v: 1, units: 'us', goals: [], workouts: [], cardio: [], body: [], routine: newRoutine(), active: null, creatine: [], target: null });
 
-export const emptyState = () => ({ v: 1, units: 'us', goals: [], workouts: [], cardio: [], body: [], draft: null });
+// Brings data from the first version of the app forward. Old entries are kept, never dropped.
+export function upgrade(old) {
+  const s = { ...emptyState(), ...old };
+  if (old.target === undefined) s.target = s.goals.find(g => g.type === 'body' && g.metric === 'weight')?.target ?? null;
+  return s;
+}
 
 // ---------- dates: plain 'YYYY-MM-DD' strings in the phone's own time zone ----------
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 export const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d); };
-export const weekStart = s => addDays(s, -((toDate(s).getDay() + 6) % 7)); // Monday
 export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+// The last creatine reminder is at midnight, so until 4 am a tick still counts for the evening before.
+export const creatineDay = d => d.getHours() < 4 ? addDays(iso(d), -1) : iso(d);
 
-// ---------- units ----------
-const factor = (kind, units) => units !== 'us' ? 1 : kind === 'mass' ? LB : kind === 'dist' ? MI : kind === 'len' ? IN : 1;
-export const toStore = (v, kind, units) => v * factor(kind, units);
-export const fromStore = (v, kind, units) => v / factor(kind, units);
-export const unitName = (kind, units) => kind === 'pct' ? '%' : ({ mass: ['lb', 'kg'], dist: ['mi', 'km'], len: ['in', 'cm'] })[kind]?.[units === 'us' ? 0 : 1] ?? kind;
+// ---------- numbers ----------
+export const toStore = (v, units) => units === 'us' ? v * LB : v;
+export const fromStore = (v, units) => units === 'us' ? v / LB : v;
 export const num = (v, places = 1) => { const r = Number(v.toFixed(places)); return (Object.is(r, -0) ? 0 : r).toLocaleString('en-US', { maximumFractionDigits: places }); };
-export const fmt = (v, kind, units) => {
-  if (kind === 'time') return clock(v);
-  if (kind === 'reps') return `${num(v, 0)} ${Math.round(v) === 1 ? 'rep' : 'reps'}`;
-  const n = num(fromStore(v, kind, units), kind === 'dist' ? 2 : 1);
-  return kind === 'pct' ? `${n}%` : `${n} ${unitName(kind, units)}`;
-};
-export const clock = min => {
-  const t = Math.round(min * 60), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, '0');
+export const unit = units => units === 'us' ? 'lb' : 'kg';
+export const parseNum = s => { const t = String(s ?? '').trim().replace(',', '.'); return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null; };
+export const clock = ms => {
+  const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 };
-export const parseNum = s => {
-  const t = String(s ?? '').trim().replace(',', '.');
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null;
-  return Number(t);
-};
-// '25' = 25 minutes, '25:30' = 25 min 30 s, '1:05:00' = 1 h 5 min. Returns minutes.
-export const parseTime = s => {
-  const p = String(s ?? '').trim().split(':');
-  if (p.length === 1) return parseNum(p[0]);
-  if (p.length > 3 || !p.every(x => /^\d+$/.test(x)) || p.slice(1).some(x => +x > 59)) return null;
-  const n = p.map(Number);
-  return p.length === 2 ? n[0] + n[1] / 60 : n[0] * 60 + n[1] + n[2] / 60;
-};
 
-// ---------- looking things up ----------
-export const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-export const trainingDays = s => new Set([...s.workouts, ...s.cardio].map(x => x.date));
-
-export function exerciseNames(s) {
-  const seen = new Map();
-  for (const w of [...s.workouts].sort((a, b) => b.date.localeCompare(a.date)))
-    for (const e of w.exs) if (!seen.has(e.name.toLowerCase())) seen.set(e.name.toLowerCase(), e.name);
-  return [...seen.values()];
-}
-const setsOf = (s, name) => s.workouts.flatMap(w => w.exs.filter(e => same(e.name, name)).flatMap(e => e.sets.map(x => ({ ...x, date: w.date }))));
-
-export function lastTime(s, name, exceptId) {
-  const w = s.workouts.filter(w => w.id !== exceptId && w.exs.some(e => same(e.name, name)))
-    .reduce((a, b) => !a || b.date >= a.date ? b : a, null);
-  return w && { date: w.date, sets: w.exs.filter(e => same(e.name, name)).flatMap(e => e.sets) };
-}
-export function best(s, name) {
-  return setsOf(s, name).reduce((a, x) => !a || x.w > a.w + EPS || (Math.abs(x.w - a.w) < EPS && x.r > a.r) ? x : a, null);
+// ---------- which day it is ----------
+// Push 1, Pull 1, Legs 1, Push 2, Pull 2, Legs 2, rest. A missed day waits for you.
+// The rest day passes by itself, because resting is nothing you need to log.
+export function today(s, date) {
+  if (s.active) return { day: s.active.day, done: false };
+  const last = s.workouts.filter(w => Number.isInteger(w.day)).reduce((a, w) => !a || w.date >= a.date ? w : a, null);
+  if (!last) return { day: 0, done: false };
+  if (last.date >= date) return { day: last.day, done: true };
+  if (last.day === 5) return { day: daysBetween(last.date, date) === 1 ? 6 : 0, done: false };
+  return { day: (last.day + 1) % 7, done: false };
 }
 
-export function weekCount(s, anyDay) {
-  const a = weekStart(anyDay), days = trainingDays(s);
-  let n = 0;
-  for (let i = 0; i < 7; i++) if (days.has(addDays(a, i))) n++;
-  return n;
+// ---------- muscles ----------
+export const MUSCLES = { chest: 'chest', delts: 'shoulders', rear: 'rear delts', triceps: 'triceps', biceps: 'biceps', forearms: 'forearms', traps: 'traps', upper: 'upper back', lats: 'lats', lower: 'lower back', abs: 'abs', obliques: 'obliques', glutes: 'glutes', quads: 'quads', adductors: 'inner thighs', hams: 'hamstrings', calves: 'calves' };
+const RULES = [ // first match wins, so specific names come first
+  [/face pull|rear delt|reverse (fly|pec)/, 'rear upper'], [/leg curl|hamstring|nordic/, 'hams'],
+  [/leg ext/, 'quads'], [/leg raise|crunch|sit.?up|plank|\babs?\b|ab wheel|hollow/, 'abs'], [/russian twist|oblique|side bend|woodchop/, 'obliques abs'],
+  [/calf|calves/, 'calves'], [/hip thrust|glute|kickback.*(leg|glute)/, 'glutes hams'], [/adduct/, 'adductors'], [/abduct/, 'glutes'],
+  [/romanian|\brdl|stiff.?leg|good ?morning/, 'hams glutes lower'], [/dead ?lift/, 'lower glutes hams traps lats'], [/back ext|hyperext/, 'lower glutes'],
+  [/squat|lunge|leg press|step.?up/, 'quads glutes adductors'],
+  [/tri(cep)?s?\b|skull|push.?down|close.?grip bench/, 'triceps'], [/\bdips?\b/, 'triceps chest'],
+  [/hammer|reverse curl/, 'biceps forearms'], [/wrist|forearm|farmer/, 'forearms'], [/curl|bicep/, 'biceps'],
+  [/shrug/, 'traps'], [/lateral|side raise|front raise/, 'delts'], [/upright row/, 'delts traps'], [/shoulder|overhead press|military|arnold|\bohp\b/, 'delts triceps'],
+  [/pull.?up|chin.?up|pull.?down/, 'lats biceps'], [/pull.?over/, 'lats'], [/\brows?\b/, 'upper lats biceps'],
+  [/fly|flye|pec/, 'chest'], [/bench|press|push.?up/, 'chest delts triceps'],
+];
+const BY_KIND = { push: 'chest delts triceps', pull: 'lats upper biceps', legs: 'quads hams glutes calves', rest: '' };
+export function musclesFor(name, kind) {
+  if (kind === 'rest') return [];
+  const n = name.toLowerCase(), hit = RULES.find(([re]) => re.test(n));
+  return (hit ? hit[1] : BY_KIND[kind]).split(' ').filter(Boolean);
 }
-// Weeks in a row that hit the target. The current week adds one once it is hit,
-// but does not break the streak while there is still time left.
-export function streak(s, perWeek, now) {
-  let w = weekStart(now), n = weekCount(s, w) >= perWeek ? 1 : 0;
-  for (w = addDays(w, -7); weekCount(s, w) >= perWeek; w = addDays(w, -7)) n++;
-  return n;
-}
+export const dayMuscles = (s, day) => [...new Set(s.routine[day].flatMap(e => musclesFor(e.name, DAYS[day].kind)))];
 
-// ---------- goals ----------
-// Returns { pct 0..1, now (or null), target, kind, done }
-export function progress(s, g, now) {
-  const clamp = x => Math.max(0, Math.min(1, x));
-  const up = (cur, start, target, kind) => {
-    const from = start != null && start < target ? start : 0;
-    return { now: cur, target, kind, done: cur != null && cur >= target - EPS, pct: cur == null ? 0 : clamp((cur - from) / (target - from)) };
+// ---------- the running workout ----------
+export const doneSets = (s, e) => (s.active?.done[e.id] ?? []).filter(i => i < e.sets);
+export function tally(s) {
+  const list = s.routine[s.active.day];
+  return { done: list.reduce((n, e) => n + doneSets(s, e).length, 0), total: list.reduce((n, e) => n + e.sets, 0) };
+}
+export function finish(s, id, nowMs) {
+  const a = s.active, t = tally(s);
+  // Forgot to press End? After 2 idle hours the clock stops at the last set instead.
+  const end = a.last && nowMs - a.last > 72e5 ? a.last : nowMs;
+  return {
+    id, date: iso(new Date(a.start)), day: a.day, name: DAYS[a.day].name, ms: Math.max(0, end - a.start), share: t.total ? t.done / t.total : 0,
+    exs: s.routine[a.day].map(e => ({ name: e.name, sets: doneSets(s, e).map(() => ({ w: 0, r: e.reps })) })).filter(e => e.sets.length),
   };
-  if (g.type === 'consistency') {
-    const n = weekCount(s, now);
-    return { now: n, target: g.perWeek, kind: 'days', done: n >= g.perWeek, pct: clamp(n / g.perWeek) };
-  }
-  if (g.type === 'strength') {
-    const sets = setsOf(s, g.exercise);
-    const byReps = !g.weight;
-    const vals = byReps ? sets.map(x => x.r) : sets.filter(x => x.r >= g.reps).map(x => x.w);
-    if (g.start != null) vals.push(g.start);
-    return up(vals.length ? Math.max(...vals) : null, g.start, byReps ? g.reps : g.weight, byReps ? 'reps' : 'mass');
-  }
-  if (g.type === 'body') {
-    const kind = BODY[g.metric].kind;
-    const cur = series(s, `body:${g.metric}`).points.at(-1)?.v ?? g.start;
-    const down = g.target < g.start;
-    const span = g.target - g.start;
-    return { now: cur, target: g.target, kind, done: down ? cur <= g.target + EPS : cur >= g.target - EPS, pct: span ? clamp((cur - g.start) / span) : 1 };
-  }
-  const own = s.cardio.filter(c => c.kind === g.kind);
-  if (g.mode === 'weekly') {
-    const a = weekStart(now), b = addDays(a, 6);
-    return up(own.filter(c => c.date >= a && c.date <= b).reduce((t, c) => t + c.dist, 0), null, g.dist, 'dist');
-  }
-  if (g.mode === 'time') { // fastest: average pace of any session at least this long
-    const times = own.filter(c => c.dist >= g.dist - EPS && c.min > 0).map(c => c.min * g.dist / c.dist);
-    if (g.start != null) times.push(g.start);
-    const cur = times.length ? Math.min(...times) : null;
-    const done = cur != null && cur <= g.min + EPS;
-    const pct = cur == null ? 0 : done ? 1 : g.start > g.min ? clamp((g.start - cur) / (g.start - g.min)) : clamp(g.min / cur);
-    return { now: cur, target: g.min, kind: 'time', done, pct };
-  }
-  return up(own.length ? Math.max(...own.map(c => c.dist)) : null, null, g.dist, 'dist');
 }
 
-// ---------- chart data: one point per day ----------
-export function series(s, key) {
-  const [t, name] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-  const day = new Map();
-  let kind, label;
-  if (t === 'lift') {
-    const sets = setsOf(s, name), reps = sets.every(x => !x.w);
-    kind = reps ? 'reps' : 'mass'; label = reps ? 'Most reps in a set' : 'Heaviest set';
-    for (const x of sets) day.set(x.date, Math.max(day.get(x.date) ?? 0, reps ? x.r : x.w));
-  } else if (t === 'body') {
-    kind = BODY[name].kind; label = BODY[name].name;
-    for (const x of s.body) if (x.metric === name) day.set(x.date, x.value); // latest entry wins
-  } else {
-    kind = 'dist'; label = 'Distance per day';
-    for (const x of s.cardio) if (x.kind === name) day.set(x.date, (day.get(x.date) ?? 0) + x.dist);
-  }
-  return { kind, label, points: [...day].map(([date, v]) => ({ date, v })).sort((a, b) => a.date.localeCompare(b.date)) };
+// ---------- heat: recent training, halving every 3 days. About 5 days in a row is full heat ----------
+export function heat(s, date) {
+  const days = new Map();
+  const add = (d, x) => days.set(d, Math.min(1, (days.get(d) ?? 0) + x));
+  for (const w of s.workouts) add(w.date, (w.share ?? 1) * (w.day === 6 ? 0.6 : 1));
+  if (s.active) { const t = tally(s); if (t.total) add(date, t.done / t.total); }
+  let sum = 0;
+  for (const [d, x] of days) { const ago = daysBetween(d, date); if (ago >= 0 && ago < 21) sum += x * 0.5 ** (ago / 3); }
+  return Math.min(1, sum / 3.3);
 }
+export const heatWord = h => h < 0.1 ? 'Cold' : h < 0.35 ? 'Warming up' : h < 0.7 ? 'Hot' : 'On fire';
+export const weekWorkouts = (s, date) => s.workouts.filter(w => { const n = daysBetween(w.date, date); return n >= 0 && n < 7; }).length;
+
+// ---------- creatine ----------
+export function creatineStreak(s, day) {
+  const have = new Set(s.creatine);
+  let d = have.has(day) ? day : addDays(day, -1), n = 0; // today still open does not break it
+  for (; have.has(d); d = addDays(d, -1)) n++;
+  return n;
+}
+export function creatineBest(s) {
+  let best = 0, run = 0, prev = null;
+  for (const d of [...new Set(s.creatine)].sort()) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  return best;
+}
+
+// ---------- body weight ----------
+export function weights(s) {
+  const day = new Map();
+  for (const b of s.body) if (b.metric === 'weight') day.set(b.date, { id: b.id, date: b.date, v: b.value }); // latest entry of a day wins
+  return [...day.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+export function weighInDue(s, date) { const last = weights(s).at(-1); return !last || daysBetween(last.date, date) >= 7; }
 
 export function ticks(lo, hi, n = 4) {
-  if (hi - lo < EPS) { const p = Math.max(1, Math.abs(hi) * 0.05); lo = Math.max(0, lo - p); hi += p; }
+  if (hi - lo < EPS) { const p = Math.max(1, Math.abs(hi) * 0.02); lo = Math.max(0, lo - p); hi += p; }
   const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw - EPS) * mag;
-  const out = [];
+  const step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw - EPS) * mag, out = [];
   for (let k = Math.floor(lo / step + EPS); ; k++) { out.push(Number((k * step).toFixed(6))); if (k * step >= hi - EPS) break; }
   return out;
 }
@@ -162,17 +136,15 @@ export function ticks(lo, hi, n = 4) {
 // ---------- backup files ----------
 export function readBackup(text) {
   const d = JSON.parse(text), isDate = x => /^\d{4}-\d\d-\d\d$/.test(x), n = x => typeof x === 'number' && isFinite(x);
-  const opt = x => x == null || n(x);
+  const count = x => Number.isInteger(x) && x > 0 && x < 1000;
   const ok = d && d.v === 1 && ['us', 'metric'].includes(d.units) &&
     ['goals', 'workouts', 'cardio', 'body'].every(k => Array.isArray(d[k]) && d[k].every(x => x && typeof x.id === 'string')) &&
-    d.workouts.every(w => isDate(w.date) && Array.isArray(w.exs) && w.exs.every(e => typeof e.name === 'string' && Array.isArray(e.sets) && e.sets.every(x => n(x.w) && n(x.r)))) &&
-    d.cardio.every(c => isDate(c.date) && CARDIO.includes(c.kind) && n(c.dist) && n(c.min)) &&
-    d.body.every(b => isDate(b.date) && Object.hasOwn(BODY, b.metric) && n(b.value)) &&
-    d.goals.every(g => opt(g.start) && (!g.due || isDate(g.due)) && (
-      g.type === 'strength' ? typeof g.exercise === 'string' && n(g.weight) && n(g.reps)
-        : g.type === 'consistency' ? n(g.perWeek) && g.perWeek > 0
-        : g.type === 'body' ? Object.hasOwn(BODY, g.metric) && n(g.target) && n(g.start)
-        : g.type === 'cardio' && CARDIO.includes(g.kind) && ['weekly', 'time', 'longest'].includes(g.mode) && n(g.dist) && (g.mode !== 'time' || n(g.min))));
+    d.workouts.every(w => isDate(w.date) && (w.day === undefined || DAYS[w.day]) && ['ms', 'share'].every(k => w[k] === undefined || n(w[k])) &&
+      Array.isArray(w.exs) && w.exs.every(e => typeof e.name === 'string' && Array.isArray(e.sets) && e.sets.every(x => n(x.r)))) &&
+    d.body.every(b => isDate(b.date) && typeof b.metric === 'string' && n(b.value)) &&
+    (d.creatine === undefined || Array.isArray(d.creatine) && d.creatine.every(isDate)) && (d.target == null || n(d.target)) &&
+    (d.routine === undefined || Array.isArray(d.routine) && d.routine.length === 7 && d.routine.every(l => Array.isArray(l) && l.every(e => typeof e.id === 'string' && typeof e.name === 'string' && count(e.sets) && count(e.reps))));
   if (!ok) throw new Error('not a backup');
-  return { ...emptyState(), units: d.units, goals: d.goals, workouts: d.workouts, cardio: d.cardio, body: d.body };
+  const { draft: _, active: __, ...rest } = d;
+  return upgrade(rest);
 }
