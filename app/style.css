@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
-  --bg: #08110d; --card: #101f18; --fill: #1a2e25; --line: #24392f; --ink: #f6f0e2; --ink2: #a5b3a9;
-  --gold: #d6ae62; --champagne: #ead9b0; --on-gold: #1b1607; --ice: #a9d8e6;
+  --bg: #08110d; --card: #101f18; --fill: #1a2e25; --line: #24392f; --ink: #f2dca6; --ink2: #a5b3a9;
+  --gold: #cf9f45; --champagne: #e2c27a; --on-gold: #1b1607; --ice: #a9d8e6;
   --top: env(safe-area-inset-top); --bottom: env(safe-area-inset-bottom);
 }
 * { box-sizing: border-box; }
