@@ -2,52 +2,59 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../app/logic.js';
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
-const lb = x => x * L.LB;
 const S = o => ({ ...L.emptyState(), ...o });
-const lift = (date, w, r, name = 'Bench press') => ({ id: date + w, date, exs: [{ name, sets: [{ w: lb(w), r }] }] });
-const now = '2026-12-22'; // a Tuesday
+const W = (date, day, o = {}) => ({ id: date + day, date, day, exs: [], ...o });
+const T = '2026-12-22';
 
-test('weeks start Monday, across year ends', () => {
-  assert.equal(L.weekStart(now), '2026-12-21'); assert.equal(L.weekStart('2026-12-27'), '2026-12-21');
-  assert.equal(L.weekStart('2027-01-01'), '2026-12-28'); assert.equal(L.addDays('2026-03-07', 2), '2026-03-09');
+test('the split runs in order and rest passes by itself', () => {
+  assert.deepEqual(L.today(S(), T), { day: 0, done: false });
+  assert.deepEqual(L.today(S({ workouts: [W(T, 0)] }), T), { day: 0, done: true });
+  for (let d = 0; d < 5; d++) assert.equal(L.today(S({ workouts: [W('2026-12-10', d)] }), T).day, d + 1, 'a missed day waits');
+  const legs2 = S({ workouts: [W('2026-12-21', 5)] });
+  assert.equal(L.today(legs2, T).day, 6); assert.equal(L.today(legs2, '2026-12-23').day, 0);
+  assert.equal(L.today(S({ workouts: [W('2026-12-21', 6)] }), T).day, 0);
+  assert.equal(L.today(S({ workouts: [{ id: 'old', date: T, exs: [] }] }), T).day, 0, 'version 1 workouts have no day');
 });
-test('units survive a round trip', () => { assert.equal(L.fmt(lb(185), 'mass', 'us'), '185 lb'); assert.equal(L.fmt(lb(1.25), 'mass', 'us'), '1.3 lb'); });
-test('time and number parsing', () => {
-  assert.equal(L.parseTime('25:30'), 25.5); assert.equal(L.parseTime('1:05:00'), 65); assert.equal(L.parseTime('25'), 25);
-  assert.equal(L.parseTime('25:75'), null); assert.equal(L.parseTime(''), null); assert.equal(L.parseNum('72,5'), 72.5);
-  assert.equal(L.parseNum('-5'), null); assert.equal(L.clock(59.999), '1:00:00');
+test('every preset exercise maps to real muscles', () => {
+  L.DAYS.forEach((d, i) => { const m = L.dayMuscles(S(), i); assert.ok(m.every(x => L.MUSCLES[x])); assert.equal(m.length > 0, d.kind !== 'rest'); });
+  const m = (n, k = 'push') => L.musclesFor(n, k).join(' ');
+  assert.equal(m('Leg curl', 'legs'), 'hams'); assert.equal(m('Biceps Curl', 'pull'), 'biceps'); assert.equal(m('Triceps pushdown'), 'triceps');
+  assert.equal(m('Leg press', 'legs'), 'quads glutes adductors'); assert.equal(m('Overhead triceps extension'), 'triceps'); assert.equal(m('Rear delt fly', 'pull'), 'rear upper');
+  assert.equal(m('Pull-up', 'pull'), 'lats biceps'); assert.equal(m('Seated cable row', 'pull'), 'upper lats biceps'); assert.equal(m('Zorgon', 'legs'), 'quads hams glutes calves');
+  assert.equal(m('Dumbbell shoulder press'), 'delts triceps'); assert.equal(m('Romanian deadlift', 'legs'), 'hams glutes lower');
 });
-test('strength counts only sets with enough reps', () => {
-  const g = { type: 'strength', exercise: 'bench PRESS', weight: lb(200), reps: 5, start: lb(100) };
-  const p = L.progress(S({ workouts: [lift('2026-12-01', 150, 5), lift('2026-12-02', 200, 1)] }), g, now);
-  near(p.pct, 0.5); assert.equal(p.done, false);
-  assert.equal(L.progress(S({ workouts: [lift('2026-12-01', 200, 5)] }), g, now).done, true);
+test('heat rises with training, cools when you stop', () => {
+  assert.equal(L.heat(S(), T), 0);
+  const run = n => S({ workouts: Array.from({ length: n }, (_, i) => W(L.addDays(T, -i), 0)) });
+  assert.ok(L.heat(run(1), T) > 0.25 && L.heat(run(1), T) < 0.35); assert.equal(L.heat(run(5), T), 1);
+  near(L.heat(run(1), L.addDays(T, 3)), L.heat(run(1), T) / 2);
+  near(L.heat(S({ workouts: [W(T, 0), W(T, 1)] }), T), L.heat(run(1), T));
 });
-test('strength with no weight is a rep goal', () => {
-  const p = L.progress(S({ workouts: [lift('2026-12-01', 0, 8, 'Pull-up')] }), { type: 'strength', exercise: 'Pull-up', weight: 0, reps: 10 }, now);
-  near(p.pct, 0.8); assert.equal(p.kind, 'reps');
+test('checked sets, shrinking an exercise, and finishing', () => {
+  const s = S(), [a, b] = s.routine[0], start = new Date(2026, 11, 22, 18).getTime();
+  s.active = { day: 0, start, last: start + 6e5, done: { [a.id]: [0, 1, 3], [b.id]: [0] } };
+  assert.equal(L.tally(s).done, 4); a.sets = 2; assert.equal(L.tally(s).done, 3);
+  const w = L.finish(s, 'x', start + 9e5);
+  assert.equal(w.date, T); assert.equal(w.ms, 9e5); near(w.share, 3 / 14); assert.deepEqual(w.exs.map(e => e.sets.length), [2, 1]);
+  assert.equal(L.finish(s, 'x', start + 9e7).ms, 6e5, 'forgotten timer stops at the last set');
 });
-test('streak: a day counts once, unfinished week does not break it', () => {
-  const s = S({ workouts: ['2026-12-14', '2026-12-16', '2026-12-07', '2026-12-09', now].map(d => lift(d, 100, 5)), cardio: [{ id: 'c', date: now, kind: 'Run', dist: 1, min: 9 }] });
-  assert.equal(L.weekCount(s, now), 1); assert.equal(L.streak(s, 2, now), 2);
-  s.workouts.push(lift('2026-12-21', 100, 5)); assert.equal(L.streak(s, 2, now), 3);
+test('creatine streak and the after-midnight tick', () => {
+  assert.equal(L.creatineDay(new Date(2026, 11, 23, 0, 5)), T); assert.equal(L.creatineDay(new Date(2026, 11, 22, 4)), T);
+  const s = S({ creatine: ['2026-12-20', '2026-12-21', '2026-12-10', '2026-12-11', '2026-12-12'] });
+  assert.equal(L.creatineStreak(s, T), 2); s.creatine.push(T); assert.equal(L.creatineStreak(s, T), 3); assert.equal(L.creatineStreak(s, '2026-12-24'), 0); assert.equal(L.creatineBest(s), 3);
 });
-test('body goals work down and up, and use the latest date', () => {
-  const s = S({ body: [{ id: 'a', date: '2026-12-20', metric: 'weight', value: 85 }, { id: 'b', date: '2026-12-01', metric: 'weight', value: 88 }] });
-  near(L.progress(s, { type: 'body', metric: 'weight', start: 90, target: 80 }, now).pct, 0.5);
-  near(L.progress(s, { type: 'body', metric: 'weight', start: 80, target: 90 }, now).pct, 0.5);
+test('weigh-in is due after a week', () => {
+  const s = S({ body: [{ id: 'a', date: '2026-12-16', metric: 'weight', value: 80 }, { id: 'b', date: T, metric: 'waist', value: 80 }] });
+  assert.equal(L.weighInDue(S(), T), true); assert.equal(L.weighInDue(s, T), false); assert.equal(L.weighInDue(s, '2026-12-23'), true);
 });
-test('cardio goals', () => {
-  const s = S({ cardio: [{ id: '1', date: now, kind: 'Run', dist: 10, min: 60 }, { id: '2', date: '2026-12-13', kind: 'Run', dist: 4, min: 16 }, { id: '3', date: now, kind: 'Bike', dist: 40, min: 90 }] });
-  const g = x => L.progress(s, { type: 'cardio', kind: 'Run', ...x }, now);
-  near(g({ mode: 'longest', dist: 20 }).pct, 0.5); near(g({ mode: 'weekly', dist: 20 }).now, 10);
-  near(g({ mode: 'time', dist: 5, min: 25 }).now, 30); near(g({ mode: 'time', dist: 5, min: 25, start: 35 }).pct, 0.5);
-});
-test('chart ticks cover the data', () => {
-  for (const [a, b] of [[135, 185], [0, 3.1], [80, 80], [0, 0], [99.9, 100]]) { const t = L.ticks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length < 9, JSON.stringify(t)); }
-});
-test('backups round trip and junk is refused', () => {
-  const s = S({ workouts: [lift(now, 100, 5)], goals: [{ id: 'g', type: 'consistency', perWeek: 3 }] });
+test('version 1 data is kept, and backups round trip', () => {
+  const v1 = { v: 1, units: 'us', goals: [{ id: 'g', type: 'body', metric: 'weight', start: 90, target: 80 }], workouts: [{ id: 'w', date: T, exs: [{ name: 'Squat', sets: [{ w: 100, r: 5 }] }] }], cardio: [{ id: 'c', date: T, kind: 'Run', dist: 5, min: 25 }], body: [{ id: 'b', date: T, metric: 'weight', value: 85 }], draft: null };
+  const s = L.readBackup(JSON.stringify(v1));
+  assert.equal(s.target, 80); assert.deepEqual(s.workouts, v1.workouts); assert.deepEqual(s.cardio, v1.cardio); assert.equal(s.routine.length, 7);
   assert.deepEqual(L.readBackup(JSON.stringify(s)), s);
-  for (const bad of ['{}', 'null', '[]', '{"v":1}', JSON.stringify({ ...s, workouts: [{ id: 'x', date: 'soon', exs: [] }] })]) assert.throws(() => L.readBackup(bad));
+  for (const bad of ['{}', 'null', '[]', '{"v":1}', JSON.stringify({ ...s, creatine: ['x'] }), JSON.stringify({ ...s, routine: [[]] })]) assert.throws(() => L.readBackup(bad));
+});
+test('clock and ticks', () => {
+  assert.equal(L.clock(65e3), '1:05'); assert.equal(L.clock(3725e3), '1:02:05');
+  for (const [a, b] of [[180, 190.4], [80, 80], [99.9, 100]]) { const t = L.ticks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length < 9); }
 });
