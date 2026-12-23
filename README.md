@@ -3,7 +3,7 @@
 A personal gym goal tracker that installs on an iPhone Home Screen. No accounts, no server:
 everything logged stays on the phone. Plain HTML, CSS and JavaScript, nothing to build.
 
-- `app/` is the whole app. `logic.js` is the rules, `app.js` the screens, `visuals.js` the body map, heat orb, crystal and sparks, `sw.js` offline support.
+- `app/` is the whole app. `logic.js` is the rules, `app.js` the screens, `visuals.js` the body map, heat orb, weight dial, crystal and sparks, `sw.js` offline support.
 - `app/*.ics` are the Calendar reminders (creatine daily, weigh-in Sundays).
 - `tools/` has the tests and the icon source.
 

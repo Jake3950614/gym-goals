@@ -58,3 +58,11 @@ test('clock and ticks', () => {
   assert.equal(L.clock(65e3), '1:05'); assert.equal(L.clock(3725e3), '1:02:05');
   for (const [a, b] of [[180, 190.4], [80, 80], [99.9, 100]]) { const t = L.ticks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length < 9); }
 });
+test('weight goal progress, losing and gaining', () => {
+  const b = (date, value) => ({ id: date, date, metric: 'weight', value }), body = [b('2026-12-01', 90), b('2026-12-08', 85)];
+  near(L.goalProgress(S({ body, target: 80 })).pct, 0.5); near(L.goalProgress(S({ body, target: 80 })).left, 5);
+  near(L.goalProgress(S({ body, target: 95, targetFrom: 75 })).pct, 0.5);
+  assert.equal(L.goalProgress(S({ body, target: 86 })).pct, 1); assert.equal(L.goalProgress(S({ body, target: 86 })).left, 0);
+  assert.equal(L.goalProgress(S({ body, target: 95 })).pct, 0, 'wrong way is 0, not negative');
+  assert.equal(L.goalProgress(S({ body, target: 85, targetFrom: 85 })).pct, 1); assert.equal(L.goalProgress(S({ target: 80 })), null); assert.equal(L.goalProgress(S({ body })), null);
+});

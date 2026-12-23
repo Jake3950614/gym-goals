@@ -74,12 +74,12 @@ try {
   // creatine and weight
   await tab('creatine'); await has('Each day in a row'); await click('.take'); await sleep(100); assert.equal(await js('document.querySelector(".streak b").textContent'), '1');
   await click('.take'); assert.equal((await store()).creatine.length, 0, 'uncheck works');
-  await tab('weight'); await has('187'); await has('7 lb from your goal'); await fill('[name=v]', 'abc'); await click('[data-form=weight] .btn'); await has('as a number');
-  await fill('[name=v]', '185.5'); await click('[data-form=weight] .btn'); await has('Down 1.5 lb'); assert.equal(await js('document.querySelectorAll(".due").length'), 1);
+  await tab('weight'); await has('187'); await has('0% there'); await has('7 lb\nTo go'); await fill('[name=v]', 'abc'); await click('[data-form=weight] .btn'); await has('as a number');
+  await fill('[name=v]', '185.5'); await click('[data-form=weight] .btn'); await has('Down 1.5 lb'); await has('21% there'); await fill('[name=v]', '183'); await click('[data-form=weight] .btn'); await has('50% of the way there'); await click('[data-act=target]'); await fill('dialog [name=v]', ''); await click('dialog form .btn'); await has('Set a goal and the dial'); await shot('12-no-goal.png'); await click('[data-act=target]'); await fill('dialog [name=v]', '180'); await click('dialog form .btn'); await has('0% there'); assert.equal(await js('document.querySelectorAll(".due").length'), 1);
   await js('fetch("creatine.ics").then(r=>r.text())').then(t => assert.equal(t.match(/BEGIN:VEVENT/g).length, 5));
 
   // restore a backup with weeks of sample data
-  await js(`(async()=>{const L=await import('./logic.js');const s=JSON.parse(localStorage['gym-goals']),t='2026-12-22';delete s.active;s.workouts=[];s.body=[];s.creatine=[];
+  await js(`(async()=>{const L=await import('./logic.js');const s=JSON.parse(localStorage['gym-goals']),t='2026-12-22';delete s.active;delete s.targetFrom;s.workouts=[];s.body=[];s.creatine=[];
     for(let i=1;i<14;i++)s.creatine.push(L.addDays(t,-i));for(let i=12;i>=0;i--)s.body.push({id:'b'+i,date:L.addDays(t,-i*7),metric:'weight',value:(183+i*.75+(i%3)*.6)*L.LB});
     [[8,3],[7,4],[6,5],[4,0],[3,1],[2,2],[1,3]].forEach(([a,d])=>s.workouts.push({id:'x'+a,date:L.addDays(t,-a),day:d,name:L.DAYS[d].name,ms:3300000+a*61000,share:1,exs:[{name:'Row',sets:[{w:0,r:8}]}]}));
     const dt=new DataTransfer();dt.items.add(new File([JSON.stringify(s)],'b.json'));document.querySelector('[data-act=settings]').click();const f=document.querySelector('#restore');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}))})()`);
