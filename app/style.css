@@ -32,7 +32,7 @@ main.home { display: flex; flex-direction: column; min-height: 100dvh; }
 .stage { position: relative; flex: 1; min-height: 330px; max-height: 560px; display: grid; place-items: center; margin: 0 -16px; }
 #orb { position: absolute; inset: 0; width: 100%; height: 100%; }
 #orb.flat { background: radial-gradient(circle, color-mix(in srgb, #d6ae62 calc(var(--h) * 100%), #14614a) 0, transparent 65%); }
-.map { position: absolute; inset: 4% 7%; width: 86%; height: 92%; }
+.map { position: absolute; inset: 4% 3%; width: 94%; height: 92%; }
 .skin path { fill: #060c09; stroke: #060c09; stroke-width: 6; stroke-linejoin: round; }
 .m { fill: #2b3d34; } .bare { fill: #1c2923; }
 .lit { fill: var(--gold); animation: ember 2.6s ease-in-out infinite; } .lit.done { fill: var(--champagne); animation: none; }
