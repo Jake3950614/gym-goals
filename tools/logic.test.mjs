@@ -54,6 +54,15 @@ test('version 1 data is kept, and backups round trip', () => {
   assert.deepEqual(L.readBackup(JSON.stringify(s)), s);
   for (const bad of ['{}', 'null', '[]', '{"v":1}', JSON.stringify({ ...s, creatine: ['x'] }), JSON.stringify({ ...s, routine: [[]] })]) assert.throws(() => L.readBackup(bad));
 });
+test('the chosen Pull 1 reaches phones once and leaves the rest alone', () => {
+  const names = s => s.routine[1].map(e => e.name), old = L.emptyState(), want = names(old); delete old.plan;
+  old.routine[1] = [{ id: 'd1e0', name: 'Pull-up', sets: 4, reps: 8 }]; old.routine[0][0].name = 'My press'; old.workouts = [W(T, 1)];
+  const s = L.upgrade(old); assert.equal(want.length, 6); assert.deepEqual(names(s), want); assert.equal(s.routine[0][0].name, 'My press'); assert.deepEqual(s.workouts, old.workouts);
+  s.routine[1].pop(); assert.equal(L.upgrade(s).routine[1].length, 5, 'later edits stick');
+  const busy = L.upgrade({ ...old, active: { day: 1, start: 0, done: { d1e0: [0] } } }); assert.deepEqual(names(busy), ['Pull-up']); assert.deepEqual(names(L.upgrade({ ...busy, active: null })), want);
+  assert.deepEqual(s.routine[1].map(e => L.musclesFor(e.name, 'pull').join(' ')), ['lats biceps', 'biceps', 'rear upper', 'upper lats biceps', 'biceps']);
+  assert.equal(L.musclesFor(want[5], 'pull').join(' '), 'rear upper lats');
+});
 test('clock and ticks', () => {
   assert.equal(L.clock(65e3), '1:05'); assert.equal(L.clock(3725e3), '1:02:05');
   for (const [a, b] of [[180, 190.4], [80, 80], [99.9, 100]]) { const t = L.ticks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length < 9); }

@@ -35,7 +35,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const isRest = d => L.DAYS[d].kind === 'rest';
-const dose = (e, d) => isRest(d) ? (e.sets > 1 ? `${e.sets} × ${e.reps} minutes` : `${e.reps} minutes`) : `${plural(e.sets, 'set')} of ${e.reps}`;
+// Reps stay in the saved data but are not shown, by the user's choice. On rest days they are minutes, which are.
+const dose = (e, d) => isRest(d) ? (e.sets > 1 ? `${e.sets} × ${e.reps} minutes` : `${e.reps} minutes`) : plural(e.sets, 'set');
 const elapsed = () => L.clock(Date.now() - S.active.start);
 
 // ---------- screens ----------
@@ -77,15 +78,15 @@ function workouts() {
   const cards = exs.map((e, i) => {
     const done = L.doneSets(S, e), full = a && done.length === e.sets;
     const step = (k, label) => `<div class="step"><span>${label}</span><button data-act="step" data-i="${i}" data-k="${k}" data-v="-1" aria-label="Fewer ${label.toLowerCase()}">${I.minus}</button><b>${e[k]}</b><button data-act="step" data-i="${i}" data-k="${k}" data-v="1" aria-label="More ${label.toLowerCase()}">${I.plus}</button></div>`;
-    if (ui.edit) return `<section class="card"><div class="row"><input data-name="${i}" value="${esc(e.name)}" maxlength="60" aria-label="Exercise name" autocomplete="off">${i ? `<button class="icon" data-act="up" data-i="${i}" aria-label="Move ${esc(e.name)} up">${I.up}</button>` : ''}<button class="icon" data-act="rm" data-i="${i}" aria-label="Remove ${esc(e.name)}">${I.x}</button></div><div class="steps">${step('sets', 'Sets')}${step('reps', rest ? 'Minutes' : 'Reps')}</div></section>`;
+    if (ui.edit) return `<section class="card"><div class="row"><input data-name="${i}" value="${esc(e.name)}" maxlength="60" aria-label="Exercise name" autocomplete="off">${i ? `<button class="icon" data-act="up" data-i="${i}" aria-label="Move ${esc(e.name)} up">${I.up}</button>` : ''}<button class="icon" data-act="rm" data-i="${i}" aria-label="Remove ${esc(e.name)}">${I.x}</button></div><div class="steps${rest ? '' : ' one'}">${step('sets', 'Sets')}${rest ? step('reps', 'Minutes') : ''}</div></section>`;
     return `<section class="card ex${full ? ' full' : ''}" data-ex="${i}"><div class="row between"><div><h3>${esc(e.name)}</h3><p class="sub">${dose(e, d)}</p></div>${full ? `<span class="tick">${I.check}</span>` : ''}</div>
-    ${a ? `<div class="sets">${Array.from({ length: e.sets }, (_, j) => `<button class="set" data-act="set" data-i="${i}" data-j="${j}" aria-pressed="${done.includes(j)}" aria-label="${esc(e.name)} set ${j + 1}, ${e.reps} ${rest ? 'minutes' : 'reps'}"><span>${e.reps}</span>${I.check}</button>`).join('')}</div>` : ''}</section>`;
+    ${a ? `<div class="sets">${Array.from({ length: e.sets }, (_, j) => `<button class="set" data-act="set" data-i="${i}" data-j="${j}" aria-pressed="${done.includes(j)}" aria-label="${esc(e.name)} set ${j + 1}${rest ? `, ${e.reps} minutes` : ''}"><span>${rest ? e.reps : j + 1}</span>${I.check}</button>`).join('')}</div>` : ''}</section>`;
   }).join('');
   const past = [...S.workouts].reverse().sort((x, y) => y.date.localeCompare(x.date)).slice(0, 20);
   return `${top}<div class="row between lst"><h2>${a ? 'Exercises' : L.DAYS[d].name}</h2><button class="link" data-act="edit">${ui.edit ? 'Done editing' : 'Edit'}</button></div>
   ${cards || '<p class="sub" style="margin-bottom:12px">No exercises yet. Add the first one below.</p>'}
   <form class="card" data-form="add"><h3>Add an exercise</h3><input name="name" placeholder="Exercise name" aria-label="Exercise name" autocomplete="off" autocapitalize="sentences" maxlength="60">
-  <div class="three"><label>Sets<input name="sets" inputmode="numeric" value="${rest ? 1 : 3}"></label><label>${rest ? 'Minutes' : 'Reps'}<input name="reps" inputmode="numeric" value="${rest ? 20 : 10}"></label><button class="btn">Add</button></div><p class="err"></p></form>
+  <div class="three${rest ? '' : ' two'}"><label>Sets<input name="sets" inputmode="numeric" value="${rest ? 1 : 2}"></label>${rest ? '<label>Minutes<input name="reps" inputmode="numeric" value="20"></label>' : '<input type="hidden" name="reps" value="10">'}<button class="btn">Add</button></div><p class="err"></p></form>
   ${a ? '<button class="link" data-act="cancel">Cancel without saving</button>' : ''}
   ${!a && past.length ? `<h2>Past workouts</h2><div class="card list">${past.map(w => `<button class="item" data-act="past" data-id="${esc(w.id)}"><span>${esc(w.name ?? w.exs.map(e => e.name).join(', '))}<br><span class="sub">${nice(w.date)}</span></span><span class="sub">${plural(w.exs.reduce((n, e) => n + e.sets.length, 0), 'set')}${w.ms ? `<br>${L.clock(w.ms)}` : ''}</span></button>`).join('')}</div>` : ''}`;
 }
@@ -199,7 +200,7 @@ const A = {
     endWorkout();
   },
   cancel: () => ask('Cancel this workout?', 'The timer and checked sets are thrown away. Your exercise list stays.', 'Cancel workout', () => { S.active = null; save(); go('workouts'); }, 'Keep going'),
-  past: b => { const w = S.workouts.find(x => x.id === b.dataset.id); open(`${esc(w.name ?? 'Workout')}, ${nice(w.date)}`, `<div class="card list">${w.exs.map(e => `<div class="item"><span>${esc(e.name)}</span><span class="sub">${plural(e.sets.length, 'set')} of ${[...new Set(e.sets.map(x => x.r))].join(', ')}</span></div>`).join('')}</div><button class="link" data-act="del" data-k="workouts" data-id="${esc(w.id)}">Delete workout</button>`); },
+  past: b => { const w = S.workouts.find(x => x.id === b.dataset.id); open(`${esc(w.name ?? 'Workout')}, ${nice(w.date)}`, `<div class="card list">${w.exs.map(e => `<div class="item"><span>${esc(e.name)}</span><span class="sub">${plural(e.sets.length, 'set')}${w.day === 6 ? ` of ${[...new Set(e.sets.map(x => x.r))].join(', ')} minutes` : ''}</span></div>`).join('')}</div><button class="link" data-act="del" data-k="workouts" data-id="${esc(w.id)}">Delete workout</button>`); },
   weighed: b => { const x = S.body.find(p => p.id === b.dataset.id); open(w8(x.value), `<p class="sub">Logged ${nice(x.date).toLowerCase()}. To fix it, save a new weight for the same date.</p><button class="link" data-act="del" data-k="body" data-id="${esc(x.id)}">Delete weigh-in</button>`); },
   del: b => { const { k, id } = b.dataset; ask('Delete this entry?', 'This cannot be undone.', 'Delete', () => { const date = S[k].find(x => x.id === id).date; S[k] = S[k].filter(x => x.id !== id && !(k === 'body' && x.metric === 'weight' && x.date === date)); save(); render(); toast('Deleted'); }); },
   target: () => open('Goal weight', `<form data-form="target"><label class="f">Goal (${L.unit(S.units)})<input name="v" inputmode="decimal" value="${S.target ? Number(L.fromStore(S.target, S.units).toFixed(1)) : ''}" autocomplete="off"></label><p class="sub" style="margin:0 0 14px">Leave it empty for no goal.</p><p class="err"></p><button class="btn main wide">Save</button></form>`),

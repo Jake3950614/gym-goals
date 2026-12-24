@@ -54,9 +54,9 @@ try {
   assert.equal(await js('document.querySelectorAll(".due").length'), 2, 'creatine and weigh-in are due');
 
   // plan: edit, add, adjust
-  await tab('workouts'); await shot('2-plan.png'); await click('[data-act=edit]');
-  await click('[data-k=sets][data-v="-1"]'); await click('[data-k=sets][data-v="-1"]'); await click('[data-k=reps][data-v="1"]'); await fill('[data-name="0"]', 'Flat bench press'); await shot('3-edit.png');
-  await click('[data-act=edit]'); await has('Flat bench press'); await has('2 sets of 9');
+  await tab('workouts'); await shot('2-plan.png'); await click('[data-act=day][data-v="1"]'); await has('Assisted pull-up'); await has('Iso-lateral row machine'); assert.equal((await text()).match(/^2 sets$/gm).length, 6); assert.doesNotMatch(await text(), /\breps?\b|sets? of \d/i); await click('[data-act=day][data-v="6"]'); await has('20 minutes'); await click('[data-act=day][data-v="1"]'); await shot('2-pull1.png'); await click('[data-act=day][data-v="0"]'); await click('[data-act=edit]');
+  await click('[data-k=sets][data-v="-1"]'); await click('[data-k=sets][data-v="-1"]'); await fill('[data-name="0"]', 'Flat bench press'); await shot('3-edit.png');
+  await click('[data-act=edit]'); await has('Flat bench press'); await has('2 sets'); assert.doesNotMatch(await text(), /\breps?\b|sets? of \d/i);
   await fill('[data-form=add] [name=sets]', '0'); await fill('[data-form=add] [name=name]', '<img src=x onerror="window.pwn=1">'); await click('[data-form=add] .btn'); await has('Sets must be');
   await fill('[data-form=add] [name=sets]', '2'); await click('[data-form=add] .btn'); await sleep(150); assert.equal(await js('window.pwn'), undefined);
   await click('[data-act=edit]'); await click('[data-act=rm][data-i="5"]'); await click('[data-act=yes]'); await click('[data-act=edit]');
