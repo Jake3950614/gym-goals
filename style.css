@@ -53,7 +53,7 @@ main.home { display: flex; flex-direction: column; min-height: 100dvh; }
 .pop { animation: pop .55s cubic-bezier(.2, 1.6, .4, 1); } .pop svg path { stroke-dasharray: 30; animation: tick .35s .08s ease-out backwards; }
 @keyframes pop { 0% { transform: scale(.7); background: #fff; } 45% { transform: scale(1.22); } } @keyframes tick { from { stroke-dashoffset: 30; } }
 .tick { color: var(--champagne); } .tick svg { width: 30px; height: 30px; stroke-width: 3; } .full { background: #26281a; } .full .sub { color: #c8c19f; } .flash { animation: flash .8s ease-out; } @keyframes flash { from { background: var(--gold); } }
-.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; } .step { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; background: var(--fill); border-radius: 12px; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; } .steps.one { grid-template-columns: 1fr; } .three.two { grid-template-columns: 1fr 1fr; } .step { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; background: var(--fill); border-radius: 12px; }
 .step span { grid-column: 1 / -1; font-size: 13px; color: var(--ink2); padding-top: 6px; } .step button { height: 44px; display: grid; place-items: center; } .step svg { width: 22px; height: 22px; } .step b { font-size: 20px; font-variant-numeric: tabular-nums; }
 .days + .btn { margin-top: 12px; }
 .pair { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; margin-bottom: 12px; } .pair label { font-size: 13px; color: var(--ink2); min-width: 0; } .pair input { color: var(--ink); margin-top: 4px; }

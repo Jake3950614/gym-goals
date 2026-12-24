@@ -5,7 +5,7 @@ const EPS = 1e-6;
 const ex = (name, sets, reps) => ({ name, sets, reps });
 export const DAYS = [
   { name: 'Push 1', kind: 'push', exs: [ex('Bench press', 4, 8), ex('Incline dumbbell press', 3, 10), ex('Overhead press', 3, 8), ex('Lateral raise', 3, 15), ex('Triceps pushdown', 3, 12)] },
-  { name: 'Pull 1', kind: 'pull', exs: [ex('Pull-up', 4, 8), ex('Barbell row', 4, 8), ex('Lat pulldown', 3, 10), ex('Face pull', 3, 15), ex('Biceps curl', 3, 12)] },
+  { name: 'Pull 1', kind: 'pull', exs: [ex('Assisted pull-up', 2, 8), ex('Cable biceps curl', 2, 12), ex('Rear delt reverse fly machine', 2, 15), ex('Seated cable row, V-grip', 2, 10), ex('Preacher curl machine', 2, 12), ex('Iso-lateral row machine', 2, 10)] },
   { name: 'Legs 1', kind: 'legs', exs: [ex('Squat', 4, 8), ex('Romanian deadlift', 3, 10), ex('Leg press', 3, 12), ex('Leg curl', 3, 12), ex('Calf raise', 4, 15)] },
   { name: 'Push 2', kind: 'push', exs: [ex('Incline bench press', 4, 8), ex('Dumbbell shoulder press', 3, 10), ex('Cable fly', 3, 12), ex('Lateral raise', 3, 15), ex('Overhead triceps extension', 3, 12)] },
   { name: 'Pull 2', kind: 'pull', exs: [ex('Deadlift', 3, 5), ex('Seated cable row', 4, 10), ex('Chin-up', 3, 8), ex('Rear delt fly', 3, 15), ex('Hammer curl', 3, 12)] },
@@ -13,12 +13,18 @@ export const DAYS = [
   { name: 'Rest / Cardio', kind: 'rest', exs: [ex('Easy cardio', 1, 20)] }, // reps are minutes here
 ];
 export const newRoutine = () => DAYS.map((d, i) => d.exs.map((e, j) => ({ id: `d${i}e${j}`, ...e })));
-export const emptyState = () => ({ v: 1, units: 'us', goals: [], workouts: [], cardio: [], body: [], routine: newRoutine(), active: null, creatine: [], target: null, targetFrom: null });
+const PLAN = 1; // raised when the user picks new preset exercises, so upgrade() swaps them in once
+export const emptyState = () => ({ v: 1, plan: PLAN, units: 'us', goals: [], workouts: [], cardio: [], body: [], routine: newRoutine(), active: null, creatine: [], target: null, targetFrom: null });
 
 // Brings data from the first version of the app forward. Old entries are kept, never dropped.
 export function upgrade(old) {
   const s = { ...emptyState(), ...old };
   if (old.target === undefined) s.target = s.goals.find(g => g.type === 'body' && g.metric === 'weight')?.target ?? null;
+  // Plan 1: the user's own Pull 1. Waits if a Pull 1 workout is running, so checked sets are not lost.
+  if ((old.plan ?? 0) < 1) {
+    if (s.active?.day === 1) s.plan = 0;
+    else s.routine = s.routine.map((l, i) => i === 1 ? newRoutine()[1] : l);
+  }
   return s;
 }
 
@@ -56,7 +62,7 @@ export function today(s, date) {
 // ---------- muscles ----------
 export const MUSCLES = { chest: 'chest', delts: 'shoulders', rear: 'rear delts', triceps: 'triceps', biceps: 'biceps', forearms: 'forearms', traps: 'traps', upper: 'upper back', lats: 'lats', lower: 'lower back', abs: 'abs', obliques: 'obliques', glutes: 'glutes', quads: 'quads', adductors: 'inner thighs', hams: 'hamstrings', calves: 'calves' };
 const RULES = [ // first match wins, so specific names come first
-  [/face pull|rear delt|reverse (fly|pec)/, 'rear upper'], [/leg curl|hamstring|nordic/, 'hams'],
+  [/iso.?lat\w*.*\brow/, 'rear upper lats'], [/face pull|rear delt|reverse (fly|pec)/, 'rear upper'], [/leg curl|hamstring|nordic/, 'hams'],
   [/leg ext/, 'quads'], [/leg raise|crunch|sit.?up|plank|\babs?\b|ab wheel|hollow/, 'abs'], [/russian twist|oblique|side bend|woodchop/, 'obliques abs'],
   [/calf|calves/, 'calves'], [/hip thrust|glute|kickback.*(leg|glute)/, 'glutes hams'], [/adduct/, 'adductors'], [/abduct/, 'glutes'],
   [/romanian|\brdl|stiff.?leg|good ?morning/, 'hams glutes lower'], [/dead ?lift/, 'lower glutes hams traps lats'], [/back ext|hyperext/, 'lower glutes'],
